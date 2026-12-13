@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simple Task Manager</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #4f46e5;
+      --border: #e5e7eb;
+      --danger: #dc2626;
+      --shadow: 0 12px 35px rgba(31, 41, 55, .08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 32px 16px; min-height: 100vh;
+      background: var(--bg); color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .app { max-width: 850px; margin: 0 auto; }
+    header { margin-bottom: 24px; }
+    h1 { margin: 0 0 5px; font-size: clamp(28px, 5vw, 38px); letter-spacing: -1px; }
+    .subtitle { margin: 0; color: var(--muted); }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); }
+    .form-panel { padding: 20px; margin-bottom: 18px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 150px 150px auto; gap: 10px; }
+    input, select, button { font: inherit; }
+    input, select {
+      width: 100%; min-width: 0; padding: 11px 12px;
+      border: 1px solid var(--border); border-radius: 10px; background: white; color: var(--text);
+    }
+    input:focus, select:focus { outline: 2px solid #c7d2fe; border-color: var(--primary); }
+    button { cursor: pointer; border: 0; border-radius: 10px; padding: 10px 15px; font-weight: 600; }
+    .primary { background: var(--primary); color: white; }
+    .primary:hover { background: #4338ca; }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter { background: transparent; color: var(--muted); padding: 7px 10px; }
+    .filter.active { background: #eef2ff; color: var(--primary); }
+    .search { max-width: 220px; }
+    .stats { display: flex; gap: 18px; color: var(--muted); font-size: 13px; padding: 13px 20px; border-bottom: 1px solid var(--border); }
+    .task-list { list-style: none; padding: 0; margin: 0; }
+    .task { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .task:last-child { border-bottom: 0; }
+    .task input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary); flex: 0 0 auto; }
+    .task-main { flex: 1; min-width: 0; }
+    .task-title { font-weight: 600; overflow-wrap: anywhere; }
+    .task.completed .task-title { color: #9ca3af; text-decoration: line-through; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .priority { border-radius: 99px; padding: 1px 8px; background: #f3f4f6; }
+    .priority.High { background: #fee2e2; color: #b91c1c; }
+    .priority.Medium { background: #fef3c7; color: #92400e; }
+    .priority.Low { background: #dcfce7; color: #166534; }
+    .overdue { color: var(--danger); font-weight: 600; }
+    .actions { display: flex; gap: 5px; }
+    .icon-btn { background: transparent; color: var(--muted); padding: 7px 9px; }
+    .icon-btn:hover { background: #f3f4f6; color: var(--text); }
+    .delete:hover { color: var(--danger); }
+    .empty { padding: 42px 20px; text-align: center; color: var(--muted); }
+    .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; color: var(--muted); font-size: 13px; }
+    .clear { background: transparent; color: var(--danger); padding: 5px; }
+    @media (max-width: 700px) {
+      .form-grid { grid-template-columns: 1fr 1fr; }
+      .form-grid input:first-child { grid-column: 1 / -1; }
+      .form-grid button { grid-column: 1 / -1; }
+      .toolbar { align-items: stretch; flex-direction: column; }
+      .search { max-width: none; }
+    }
+    @media (max-width: 430px) {
+      body { padding: 20px 10px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .form-grid input:first-child, .form-grid button { grid-column: auto; }
+      .task { padding: 14px; gap: 8px; }
+      .actions { flex-direction: column; }
+      .stats { gap: 10px; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>My Tasks</h1>
+      <p class="subtitle">A simple space to plan your day and keep work moving.</p>
+    </header>
+
+    <section class="panel form-panel" aria-label="Add a task">
+      <form id="taskForm" class="form-grid">
+        <input id="taskTitle" type="text" placeholder="What needs to get done?" maxlength="120" required aria-label="Task title">
+        <input id="taskDue" type="date" aria-label="Due date">
+        <select id="taskPriority" aria-label="Priority">
+          <option value="Medium">Medium priority</option>
+          <option value="High">High priority</option>
+          <option value="Low">Low priority</option>
+        </select>
+        <button class="primary" type="submit">Add task</button>
+      </form>
+    </section>
+
+    <section class="panel" aria-label="Task list">
+      <div class="toolbar">
+        <div class="filters" role="group" aria-label="Filter tasks">
+          <button class="filter active" data-filter="all">All</button>
+          <button class="filter" data-filter="active">Active</button>
+          <button class="filter" data-filter="completed">Completed</button>
+        </div>
+        <input class="search" id="searchInput" type="search" placeholder="Search tasks..." aria-label="Search tasks">
+      </div>
+      <div class="stats" aria-live="polite">
+        <span id="totalCount">0 tasks</span>
+        <span id="activeCount">0 remaining</span>
+        <span id="completedCount">0 completed</span>
+      </div>
+      <ul class="task-list" id="taskList"></ul>
+      <div class="empty" id="emptyState">No tasks yet. Add your first task above.</div>
+      <div class="footer">
+        <span id="footerText">Your tasks are saved in this browser.</span>
+        <button class="clear" id="clearCompleted" type="button">Clear completed</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = "simple-task-manager-v1";
+    const form = document.getElementById("taskForm");
+    const titleInput = document.getElementById("taskTitle");
+    const dueInput = document.getElementById("taskDue");
+    const priorityInput = document.getElementById("taskPriority");
+    const list = document.getElementById("taskList");
+    const emptyState = document.getElementById("emptyState");
+    const searchInput = document.getElementById("searchInput");
+    let tasks = loadTasks();
+    let currentFilter = "all";
+
+    function loadTasks() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(saved) ? saved : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveTasks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }
+
+    function makeId() {
+      return (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
+    function formatDate(dateString) {
+      if (!dateString) return "";
+      return new Date(dateString + "T00:00:00").toLocaleDateString(undefined, {
+        day: "numeric", month: "short", year: "numeric"
+      });
+    }
+
+    function render() {
+      const query = searchInput.value.trim().toLowerCase();
+      const visibleTasks = tasks.filter(task => {
+        const matchesFilter = currentFilter === "all" ||
+          (currentFilter === "active" && !task.completed) ||
+          (currentFilter === "completed" && task.completed);
+        return matchesFilter && task.title.toLowerCase().includes(query);
+      });
+
+      list.replaceChildren();
+      emptyState.hidden = visibleTasks.length > 0;
+      emptyState.textContent = tasks.length === 0
+        ? "No tasks yet. Add your first task above."
+        : "No tasks match your filter or search.";
+
+      visibleTasks.forEach(task => {
+        const item = document.createElement("li");
+        item.className = `task${task.completed ? " completed" : ""}`;
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = Boolean(task.completed);
+        checkbox.setAttribute("aria-label", `Mark ${task.title} as ${task.completed ? "active" : "completed"}`);
+        checkbox.addEventListener("change", () => {
+          task.completed = checkbox.checked;
+          saveTasks();
+          render();
+        });
+
+        const main = document.createElement("div");
+        main.className = "task-main";
+        const title = document.createElement("div");
+        title.className = "task-title";
+        title.textContent = task.title;
+        const meta = document.createElement("div");
+        meta.className = "meta";
+
+        const priority = document.createElement("span");
+        priority.className = `priority ${task.priority}`;
+        priority.textContent = `${task.priority} priority`;
+        meta.append(priority);
+
+        if (task.dueDate) {
+          const due = document.createElement("span");
+          const isOverdue = !task.completed && task.dueDate < new Date().toISOString().slice(0, 10);
+          due.className = isOverdue ? "overdue" : "";
+          due.textContent = `${isOverdue ? "Overdue · " : "Due · "}${formatDate(task.dueDate)}`;
+          meta.append(due);
+        }
+        main.append(title, meta);
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const edit = document.createElement("button");
+        edit.className = "icon-btn";
+        edit.type = "button";
+        edit.textContent = "Edit";
+        edit.setAttribute("aria-label", `Edit ${task.title}`);
+        edit.addEventListener("click", () => editTask(task.id));
+
+        const remove = document.createElement("button");
+        remove.className = "icon-btn delete";
+        remove.type = "button";
+        remove.textContent = "Delete";
+        remove.setAttribute("aria-label", `Delete ${task.title}`);
+        remove.addEventListener("click", () => deleteTask(task.id));
+
+        actions.append(edit, remove);
+        item.append(checkbox, main, actions);
+        list.append(item);
+      });
+
+      const completed = tasks.filter(task => task.completed).length;
+      const active = tasks.length - completed;
+      document.getElementById("totalCount").textContent = `${tasks.length} task${tasks.length === 1 ? "" : "s"}`;
+      document.getElementById("activeCount").textContent = `${active} remaining`;
+      document.getElementById("completedCount").textContent = `${completed} completed`;
+      document.getElementById("clearCompleted").hidden = completed === 0;
+    }
+
+    function editTask(id) {
+      const task = tasks.find(item => item.id === id);
+      if (!task) return;
+      const updatedTitle = prompt("Update task title:", task.title);
+      if (updatedTitle === null) return;
+      const cleanTitle = updatedTitle.trim();
+      if (!cleanTitle) {
+        alert("Task title cannot be empty.");
+        return;
+      }
+      task.title = cleanTitle.slice(0, 120);
+      const updateDue = confirm("Would you like to update the due date?");
+      if (updateDue) {
+        const newDue = prompt("Enter due date (YYYY-MM-DD), or leave blank:", task.dueDate || "");
+        if (newDue !== null) task.dueDate = newDue.trim();
+      }
+      saveTasks();
+      render();
+    }
+
+    function deleteTask(id) {
+      const task = tasks.find(item => item.id === id);
+      if (!task || !confirm(`Delete "${task.title}"?`)) return;
+      tasks = tasks.filter(item => item.id !== id);
+      saveTasks();
+      render();
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const title = titleInput.value.trim();
+      if (!title) return;
+      tasks.unshift({
+        id: makeId(),
+        title: title.slice(0, 120),
+        dueDate: dueInput.value,
+        priority: priorityInput.value,
+        completed: false,
+        createdAt: new Date().toISOString()
+      });
+      saveTasks();
+      form.reset();
+      priorityInput.value = "Medium";
+      titleInput.focus();
+      render();
+    });
+
+    document.querySelectorAll(".filter").forEach(button => {
+      button.addEventListener("click", () => {
+        currentFilter = button.dataset.filter;
+        document.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item === button));
+        render();
+      });
+    });
+
+    searchInput.addEventListener("input", render);
+    document.getElementById("clearCompleted").addEventListener("click", () => {
+      tasks = tasks.filter(task => !task.completed);
+      saveTasks();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
